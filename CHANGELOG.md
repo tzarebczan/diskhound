@@ -2,6 +2,184 @@
 
 ## Unreleased
 
+## 0.7.0 — 2026-12-09
+
+AI agents can investigate a scan with you, and you approve anything they
+want to remove. Scans use fewer workers by default, Dev Artifacts finds
+linked Git worktrees, and a fragmented Windows file table is read in full.
+
+### AI agents
+
+DiskHound can run a local MCP server so Claude Code, Claude Desktop, or
+Codex can help find where space went. It is off until you turn it on in
+Settings › AI Agents. Nothing listens until then, only this computer can
+connect, and each agent needs your approval in a sheet over the main
+window. A browser page cannot approve anything.
+
+The header's agent button is always there. After an agent acts it
+becomes a pill naming that agent. The drive picker, the app menu
+(Connect an AI Agent…), and the tray (AI Agents…) open the same setup.
+DiskHound listens at `http://127.0.0.1:51735/mcp`. Codex uses that
+address. Claude Code uses the bundled `diskhound-mcp` helper, which
+signs in for it and keeps the token in the OS credential store. Claude
+Desktop installs that helper from Add to Claude. DiskHound does not
+write another app's configuration. Copy prompt for your agent asks the
+agent to add DiskHound itself.
+
+Each approved agent has a role. Disk Explorer can only read. Cleanup
+Guide, the default, can also run scans and move the window to the
+folder it is looking at. Cleanup Operator can ask to move items to the
+Trash. Cleanup Admin can also ask for a permanent delete. A session
+lists only the tools its role grants. A call the role does not allow is
+refused, written to the security log, and shown under Blocked requests.
+Changing or revoking a role takes effect on the next call. Claude Code
+reloads its tool list. Codex sees new tools after it reconnects. Claude
+Desktop reads tools when the extension connects, so turn DiskHound off
+and on in Claude's extensions after a role change.
+
+An agent can measure what removing a set of paths frees, counting APFS
+clones and hard links once, including copies outside the set. That
+measurement is macOS and Linux. If the client stops waiting, DiskHound
+finishes the walk and answers the same call from memory for five
+minutes. Comparisons between scans carry the same caveats as the
+Changes tab.
+
+On a Linux AppImage, copy `diskhound-mcp` out of the mounted image to a
+stable path before you add it. The mount path changes every launch.
+After a DiskHound update, click Add to Claude again. Claude keeps its
+own copy of the helper, and that bundle is unsigned.
+
+A saved token is sent only to the DiskHound that proves it holds the
+listener key in your data folder, on that same connection. An
+unapproved registration stays in memory until you approve it. Redirect
+addresses have to be loopback.
+
+### Approving a removal
+
+Trash and permanent delete do not pop a dialog or take focus. The
+request goes on a review list and returns at once. Nothing moves until
+you approve it. The header pill turns amber and counts what is waiting.
+The popover, the tray menu (Review agent requests…), and Settings › AI
+Agents open the sheet. A request stays if the agent disconnects or
+DiskHound restarts.
+
+The sheet groups items by agent. Untick a row to skip it. On a
+permanent-delete request you can switch an item to the Trash when the
+Trash can take it. A Trash request stays a Trash when the Trash would
+take it. When the Trash cannot, and that agent's role may delete
+permanently, Delete is offered instead and starts unticked. The button
+says what it will do, for example Move 3 to Trash · Delete 1. After you
+confirm, each row shows what happened on disk. The agent reads the same
+result from its status.
+
+DiskHound does not offer the Trash for a network share, a read-only
+volume, or a Windows item bigger than that drive's Recycle Bin. A
+folder with another volume mounted inside starts unticked and names
+that volume. If you tick it, DiskHound removes the pieces around the
+mount and leaves the volume alone. On approval it checks the session,
+the role, and that the same file is still at that path. Something
+created there since the request is left alone. If DiskHound cannot read
+the volume list, the item can only be skipped. Protected folders, drive
+roots, your home folder and its standard folders, and DiskHound itself
+are always refused.
+
+Settings › AI Agents › Confirm agents' removals is In DiskHound.
+Confirming in the agent's chat is not available yet.
+
+### Power Efficiency
+
+A gauge beside Rescan, and the same control under Settings › Scanning,
+picks how many workers the next scan uses. A scan already running keeps
+its workers. The menu offers Miser (2), Balanced (4), Aggressive (8),
+and Drain My Battery (every logical CPU). A preset this machine cannot
+tell apart from the one below it is shown but disabled.
+
+The old default capped the walk at eight workers. Profiles that never
+saved a choice now use Balanced, so a machine with five or more CPUs
+scans with four until you pick another preset. A machine with four CPUs
+is unchanged. On the measured 18-core Mac, Aggressive finished about
+20% sooner than Balanced, and Drain My Battery saved little more time
+for about 65% more CPU.
+
+### macOS
+
+Full APFS clones share one attribute lookup. The first member of a
+full-clone group is read from APFS, and the rest reuse it. A clone that
+has its own private bytes is still measured on its own. On one
+18-worker scan of `/`, about 21 million files, that walk dropped from
+300 seconds to 179 seconds, and about 93% of the clone-attribute
+lookups were reused.
+
+`/` and the Data volume can report the same device number and reuse
+clone IDs. Groups are keyed by the real APFS device and the clone ID,
+so those two volumes are not mixed. When APFS does not return a real
+device, that file is still measured and is not reused from the cache.
+
+### Dev Artifacts
+
+Linked Git worktrees are found from their `.git` file, including Codex
+worktrees under `~/.codex/worktrees` and Claude worktrees under
+`~/claude-worktrees`. A worktree is one row for the whole checkout.
+`node_modules`, `target`, and other trees inside it fold into that row,
+so they are not listed on their own and are not counted twice. The row
+notes the largest nested tree. Before this, only a worktree under a
+`.worktrees/` folder was found, so a machine with about 570 Codex and
+Claude worktrees showed one, of 166 MB. A home folder of 20.5 million
+files now lists 571.
+
+Removing a clean worktree uses `git worktree remove`, which also drops
+its registration. DiskHound holds back uncommitted files, commits that
+no branch, remote, or tag reaches, locked worktrees, and checks that
+fail. It never passes `--force`. An orphan whose repository is gone can
+go to the Trash after its own confirm, because Git cannot remove it.
+Worktrees of one repository are removed one at a time. Git locks that
+repository's index, and removing several at once could leave a clean
+worktree behind.
+
+Classification asks for the tool's own files. A `target` directory is
+Rust only when it looks like Cargo output. Scala, sbt, Maven, and
+Gradle output share a Gradle / JVM row. Package and compiler caches for
+Python, Go, .NET, Ruby, PHP, Dart, Swift, Elixir, Haskell, and Zig use
+those caches' layouts, not the whole tool home. A saved scan from the
+older rules says build artifact totals are incomplete and offers a full
+scan. Rescan trees only refreshes the folders already listed.
+
+Virtual-machine disks have their own filter in Largest Files and
+Overview. Cleanup suggestions for caches, temp files, old downloads,
+and large media leave them out. The filter says the displayed size is
+not guaranteed reclaimable space, and to manage snapshots in the VM
+application. A standalone ISO or DMG stays an installer. Media that
+belongs to a virtual machine stays with the virtual machine. Overview
+labels extension totals that come from the loaded file sample. All
+still shows the scan-wide total.
+
+### Windows
+
+When `$MFT` is too fragmented for its first record to hold the whole
+run list, NTFS stores the rest in extension records and points at them
+with `$ATTRIBUTE_LIST`. The scanner used to keep only the first run
+list. On the reported C: drive that was 14.6 GB of a 28.3 GB table, so
+about half the records were never read and paths failed for parents in
+the unread half. Those extension records are read now. A missing piece
+stays a hole so later record numbers stay aligned. If an extension
+cannot be read, the scan continues with the runs it has and warns that
+the map is short.
+
+### Icons
+
+Icons draw the stroke width, caps, and joins in their markup. They had
+been drawing a 1px butt stroke, because the attribute names were
+camelCase and the renderer wrote them through literally. The Duplicates
+empty state draws its four dots, which those butt caps had hidden.
+
+### Updates
+
+An installed copy waits ten minutes after launch before it checks for
+an update, including a fresh profile. The next check is reserved before
+the request, so quitting during a check does not schedule another one
+immediately. Repeated failures back off, up to a day. Check now is
+still immediate. A failed install does not stop later checks.
+
 ## 0.6.4 — 2026-09-29
 
 The Linux AppImage mounts on the runtimes AppImage catalogs use.
