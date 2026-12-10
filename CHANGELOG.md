@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## 0.7.1 — 2026-12-09
+
+The macOS disk image is in this release. 0.7.0 published without it.
+
+### macOS
+
+0.7.0's Mac build never started. GitHub retired the macOS 14 Actions
+runner on 2 November 2026, and the release workflow still asked for
+it. The Windows and Linux packages from 0.7.0 are this same app. This
+release builds the universal disk image on the current macOS runner,
+Apple Silicon and Intel in one file.
+
 ## 0.7.0 — 2026-12-09
 
 AI agents can investigate a scan with you, and you approve anything they

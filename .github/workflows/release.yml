@@ -16,11 +16,10 @@ jobs:
         # Three runners produce the four shipped artifacts. macOS is a
         # single universal .dmg containing both Apple Silicon and Intel
         # native code (lipo'd Rust scanner + electron-builder
-        # `arch: universal`). Eliminates the macos-13 free-runner queue
-        # dependency that was stalling releases — we used to wait
-        # 30+ minutes for a macos-13 host to be assigned. macos-14
-        # cross-builds the x86_64 Rust target locally, which Apple's
-        # toolchain handles with no extra setup.
+        # `arch: universal`). The arm64 runner cross-builds the x86_64
+        # Rust target locally, which Apple's toolchain handles with no
+        # extra setup. macos-14 was retired on 2 November 2026;
+        # macos-latest is the current arm64 image (macos-26).
         include:
           # windows-latest is VS 18 (2026). blake2's node-gyp 11 does not
           # recognize that version and `bun install` fails the whole job.
@@ -30,7 +29,7 @@ jobs:
           - os: ubuntu-latest
             rust-target: x86_64-unknown-linux-gnu
             electron-builder-args: --linux --x64
-          - os: macos-14
+          - os: macos-latest
             # Comma-separated targets for dtolnay/rust-toolchain — both
             # stdlibs get installed up front so the cargo builds below
             # don't need a separate rustup-target-add step.
@@ -162,10 +161,12 @@ jobs:
           if-no-files-found: ignore
           retention-days: 1
 
+  # All three packages, or none. Publishing after a failed runner
+  # made 0.7.0 the latest release with no macOS disk image.
   publish:
     needs: build
     runs-on: ubuntu-latest
-    if: always() && !cancelled()
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     steps:
       - uses: actions/download-artifact@v8
         with:
